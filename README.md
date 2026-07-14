@@ -196,6 +196,13 @@ To stop and remove Docker containers, network, and volumes, open a terminal, nav
 ./shutdown-environment.sh
 ```
 
+## Running Tests
+
+In a terminal and inside the `spring-boot-nginx-keycloak-cluster` root folder, run the following command:
+```bash
+./mvnw clean test
+```
+
 ## Cleanup
 
 - To remove the `simple-service` Docker image created, open a terminal, navigate to the `spring-boot-nginx-keycloak-cluster` root folder, and run the following script:
