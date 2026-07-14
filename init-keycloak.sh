@@ -1,66 +1,65 @@
 #!/usr/bin/env bash
 
+set -e
+
 if [[ -z $(docker ps --filter "name=keycloak1" -q) ]]; then
-  echo "[WARNING] You must initialize the environment (./init-environment.sh) before initializing keycloak"
+  echo "[ERROR] You must initialize the environment (./init-environment.sh) before initializing keycloak"
   exit 1
 fi
 
-KEYCLOAK_HOST_PORT="keycloak-cluster.lb"
-echo
-echo "KEYCLOAK_HOST_PORT: $KEYCLOAK_HOST_PORT"
+KEYCLOAK_HOST_PORT=${1:-"keycloak-cluster.lb"}
+KEYCLOAK_BASE_URL="http://$KEYCLOAK_HOST_PORT"
 
 echo
+echo "KEYCLOAK_BASE_URL: $KEYCLOAK_BASE_URL"
+echo
+
 echo "Getting admin access token"
-echo "--------------------------"
+echo "=========================="
 
-ADMIN_TOKEN=$(curl -s -X POST "http://$KEYCLOAK_HOST_PORT/realms/master/protocol/openid-connect/token" \
+ADMIN_TOKEN=$(curl -s -X POST "$KEYCLOAK_BASE_URL/realms/master/protocol/openid-connect/token" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "username=admin" \
   -d 'password=admin' \
   -d 'grant_type=password' \
   -d 'client_id=admin-cli' | jq -r '.access_token')
 
-echo "ADMIN_TOKEN=$ADMIN_TOKEN"
+if [[ -z "$ADMIN_TOKEN" || "$ADMIN_TOKEN" == "null" ]]; then
+  echo "[ERROR] Failed to get admin token"
+  exit 1
+fi
+
 echo
 
-echo "Creating company-services realm"
-echo "-------------------------------"
+echo "Creating realm"
+echo "=============="
 
-curl -i -X POST "http://$KEYCLOAK_HOST_PORT/admin/realms" \
+curl -si -X POST "$KEYCLOAK_BASE_URL/admin/realms" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"realm": "company-services", "enabled": true}'
-
-echo "Getting required action Verify Profile"
-echo "--------------------------------------"
-
-VERIFY_PROFILE_REQUIRED_ACTION=$(curl -s "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/authentication/required-actions/VERIFY_PROFILE" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" | jq)
-
-echo $VERIFY_PROFILE_REQUIRED_ACTION
-echo
+  -d '{"realm": "company-services", "enabled": true}' || true
 
 echo "Disabling required action Verify Profile"
 echo "----------------------------------------"
 
-NEW_VERIFY_PROFILE_REQUIRED_ACTION=$(echo "$VERIFY_PROFILE_REQUIRED_ACTION" | jq '.enabled = false')
+VERIFY_PROFILE=$(curl -s "$KEYCLOAK_BASE_URL/admin/realms/company-services/authentication/required-actions/VERIFY_PROFILE" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.enabled = false')
 
-echo $NEW_VERIFY_PROFILE_REQUIRED_ACTION
-echo
-
-curl -i -X PUT "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/authentication/required-actions/VERIFY_PROFILE" \
+curl -si -X PUT "$KEYCLOAK_BASE_URL/admin/realms/company-services/authentication/required-actions/VERIFY_PROFILE" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "$NEW_VERIFY_PROFILE_REQUIRED_ACTION"
+  -d "$VERIFY_PROFILE"
 
-echo "Creating simple-service client"
-echo "------------------------------"
+echo "Creating client"
+echo "==============="
 
-CLIENT_ID=$(curl -si -X POST "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/clients" \
+curl -si -X POST "$KEYCLOAK_BASE_URL/admin/realms/company-services/clients" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"clientId": "simple-service", "directAccessGrantsEnabled": true, "redirectUris": ["http://localhost:9080/*"]}' \
-  | grep -oE '[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}')
+  -d '{"clientId": "simple-service", "directAccessGrantsEnabled": true, "redirectUris": ["http://localhost:9080/*"]}' || true
+
+CLIENT_ID=$(curl -s "$KEYCLOAK_BASE_URL/admin/realms/company-services/clients?clientId=simple-service" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.[0].id')
 
 echo "CLIENT_ID=$CLIENT_ID"
 echo
@@ -68,67 +67,72 @@ echo
 echo "Getting client secret"
 echo "====================="
 
-SIMPLE_SERVICE_CLIENT_SECRET=$(curl -s -X POST "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/clients/$CLIENT_ID/client-secret" \
+SIMPLE_SERVICE_CLIENT_SECRET=$(curl -s -X GET "$KEYCLOAK_BASE_URL/admin/realms/company-services/clients/$CLIENT_ID/client-secret" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.value')
 
 echo "SIMPLE_SERVICE_CLIENT_SECRET=$SIMPLE_SERVICE_CLIENT_SECRET"
 echo
 
-echo "Creating the client role APP_USER for the simple-service client"
-echo "---------------------------------------------------------------"
+echo "Creating client role"
+echo "===================="
 
-curl -i -X POST "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/clients/$CLIENT_ID/roles" \
+curl -si -X POST "$KEYCLOAK_BASE_URL/admin/realms/company-services/clients/$CLIENT_ID/roles" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"name": "APP_USER"}'
+  -d '{"name": "APP_USER"}' || true
 
-APP_USER_CLIENT_ROLE_ID=$(curl -s "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/clients/$CLIENT_ID/roles/APP_USER" \
+APP_USER_CLIENT_ROLE_ID=$(curl -s "$KEYCLOAK_BASE_URL/admin/realms/company-services/clients/$CLIENT_ID/roles/APP_USER" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.id')
 
 echo "APP_USER_CLIENT_ROLE_ID=$APP_USER_CLIENT_ROLE_ID"
 echo
 
-echo "Creating USERS group"
-echo "--------------------"
-USERS_GROUP_ID=$(curl -si -X POST "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/groups" \
+echo "Creating group"
+echo "=============="
+
+curl -si -X POST "$KEYCLOAK_BASE_URL/admin/realms/company-services/groups" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"name": "USERS"}' \
-  | grep -oE '[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}')
+  -d '{"name": "USERS"}' || true
+
+USERS_GROUP_ID=$(curl -s "$KEYCLOAK_BASE_URL/admin/realms/company-services/groups?search=USERS" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.[0].id')
 
 echo "USERS_GROUP_ID=$USERS_GROUP_ID"
 echo
 
-echo "Assigning APP_USER client role to USERS group"
-echo "---------------------------------------------"
+echo "Assigning client role to group"
+echo "=============================="
 
-curl -i -X POST "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/groups/$USERS_GROUP_ID/role-mappings/clients/$CLIENT_ID" \
+curl -si -X POST "$KEYCLOAK_BASE_URL/admin/realms/company-services/groups/$USERS_GROUP_ID/role-mappings/clients/$CLIENT_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "[{\"id\": \"$APP_USER_CLIENT_ROLE_ID\", \"name\": \"APP_USER\"}]"
 
-echo "Creating 'user-test' user"
-echo "-------------------------"
+echo "Creating user"
+echo "============="
 
-USER_ID=$(curl -si -X POST "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/users" \
+curl -si -X POST "$KEYCLOAK_BASE_URL/admin/realms/company-services/users" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"username": "user-test", "enabled": true, "credentials": [{"type": "password", "value": "123", "temporary": false}]}' \
-  | grep -oE '[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}')
+  -d '{"username": "user-test", "enabled": true, "credentials": [{"type": "password", "value": "123", "temporary": false}]}' || true
+
+USER_ID=$(curl -s "$KEYCLOAK_BASE_URL/admin/realms/company-services/users?username=user-test&exact=true" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.[0].id')
 
 echo "USER_ID=$USER_ID"
 echo
 
-echo "Assigning USERS group to user"
-echo "-----------------------------"
+echo "Assigning group to user"
+echo "======================="
 
-curl -i -X PUT "http://$KEYCLOAK_HOST_PORT/admin/realms/company-services/users/$USER_ID/groups/$USERS_GROUP_ID" \
+curl -si -X PUT "$KEYCLOAK_BASE_URL/admin/realms/company-services/users/$USER_ID/groups/$USERS_GROUP_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 
 echo "Getting user-test access token"
-echo "------------------------------"
+echo "=============================="
 
-curl -s -X POST "http://$KEYCLOAK_HOST_PORT/realms/company-services/protocol/openid-connect/token" \
+curl -s -X POST "$KEYCLOAK_BASE_URL/realms/company-services/protocol/openid-connect/token" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "username=user-test" \
   -d "password=123" \

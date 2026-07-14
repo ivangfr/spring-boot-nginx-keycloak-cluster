@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-POSTGRES_VERSION="18.0"
-KEYCLOAK_VERSION="26.4.7"
-NGINX_VERSION="1.29.3"
+POSTGRES_VERSION="18.4"
+KEYCLOAK_VERSION="26.7.0"
+NGINX_VERSION="1.31.2"
 SIMPLE_SERVICE_VERSION="1.0.0"
 
 if [[ "$(docker images -q ivanfranchin/simple-service:${SIMPLE_SERVICE_VERSION} 2> /dev/null)" == "" ]] ; then

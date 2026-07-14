@@ -30,11 +30,16 @@ public class JwtAuthenticationTokenConverter implements Converter<Jwt, AbstractA
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
-        Collection<GrantedAuthority> authorities =
-                Stream.concat(jwtGrantedAuthoritiesConverter.convert(jwt).stream(), extractResourceRoles(jwt).stream())
-                        .collect(Collectors.toSet());
+        Collection<GrantedAuthority> authorities = Stream.concat(
+                jwtGrantedAuthoritiesConverter.convert(jwt).stream(),
+                extractResourceRoles(jwt).stream()
+        ).collect(Collectors.toSet());
+
         String claimName = principalAttribute == null ? JwtClaimNames.SUB : principalAttribute;
-        return new JwtAuthenticationToken(jwt, authorities, jwt.getClaim(claimName));
+
+        Object claim = jwt.getClaim(claimName);
+        String principalName = claim != null ? claim.toString() : jwt.getSubject();
+        return new JwtAuthenticationToken(jwt, authorities, principalName);
     }
 
     private Collection<? extends GrantedAuthority> extractResourceRoles(Jwt jwt) {
