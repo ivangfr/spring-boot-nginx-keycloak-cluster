@@ -52,9 +52,10 @@ docker run -d \
   -e KC_HOSTNAME=keycloak-cluster.lb \
   -e KC_PROXY_HEADERS=xforwarded \
   -e KC_LOG_LEVEL=INFO,org.infinispan:DEBUG,org.keycloak.events:DEBUG \
+  -v $PWD/keycloak/company-services-realm.json:/opt/keycloak/data/import/company-services-realm.json:ro \
   --restart unless-stopped \
   --network=spring-boot-nginx-keycloak-cluster-net \
-  quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} start-dev
+  quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} start-dev --import-realm
 
 echo
 echo "Starting keycloak 2"
@@ -73,9 +74,10 @@ docker run -d \
   -e KC_HOSTNAME=keycloak-cluster.lb \
   -e KC_PROXY_HEADERS=xforwarded \
   -e KC_LOG_LEVEL=INFO,org.infinispan:DEBUG,org.keycloak.events:DEBUG \
+  -v $PWD/keycloak/company-services-realm.json:/opt/keycloak/data/import/company-services-realm.json:ro \
   --restart unless-stopped \
   --network=spring-boot-nginx-keycloak-cluster-net \
-  quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} start-dev
+  quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} start-dev --import-realm
 
 echo
 wait_for_container_log "postgres" "database system is ready"
@@ -132,3 +134,10 @@ echo
 echo "Environment Up and Running"
 echo "=========================="
 echo
+
+REALM_FILE="keycloak/company-services-realm.json"
+SIMPLE_SERVICE_CLIENT_SECRET=$(jq -r '.clients[] | select(.clientId=="simple-service") | .secret' "$REALM_FILE")
+
+echo "============================"
+echo "SIMPLE_SERVICE_CLIENT_SECRET=$SIMPLE_SERVICE_CLIENT_SECRET"
+echo "============================"
