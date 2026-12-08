@@ -18,22 +18,19 @@ public class SecurityConfig {
 
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-    return http.authorizeHttpRequests(
-            authorizeHttpRequests ->
-                authorizeHttpRequests
-                    .requestMatchers(HttpMethod.GET, "/public")
-                    .permitAll()
-                    .requestMatchers(HttpMethod.GET, "/secured")
-                    .hasRole("APP_USER")
-                    .anyRequest()
-                    .denyAll())
-        .oauth2ResourceServer(
-            oauth2ResourceServer ->
-                oauth2ResourceServer.jwt(
-                    jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationTokenConverter)))
-        .sessionManagement(
-            sessionManagement ->
-                sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+    return http.authorizeHttpRequests(authorizeHttpRequests ->
+            authorizeHttpRequests
+                .requestMatchers(HttpMethod.GET, "/public")
+                .permitAll()
+                .requestMatchers(HttpMethod.GET, "/secured")
+                .hasRole("APP_USER")
+                .anyRequest()
+                .denyAll())
+        .oauth2ResourceServer(oauth2ResourceServer ->
+            oauth2ResourceServer.jwt(
+                jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationTokenConverter)))
+        .sessionManagement(sessionManagement ->
+            sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .build();
   }
 }
